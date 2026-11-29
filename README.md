@@ -75,9 +75,8 @@ py -m pip install matplotlib tqdm
 | Solver | Strategy |
 | --- | --- |
 | `Entropy` | Chooses guesses with high expected information gain (entropy), considering all allowed guesses until only a few answers remain. |
-| `NaiveEntropy` | Chooses the allowed guess with the highest expected information gain across all candidate counts. |
-| `BiasedEntropy` | Uses entropy scoring with a small bonus for guesses that are possible answers. |
 | `LookaheadEntropy` | Uses a two-step lookahead for smaller candidate sets and one-step entropy scoring for larger sets. |
+| `EntropyAlphaBeta` | Uses alpha-beta branch-and-bound to minimize expected total guesses. |
 | `Minimax` | Chooses a guess that minimizes the largest possible remaining answer group, considering only answers when few candidates remain. |
 | `NaiveMinimax` | Chooses the allowed guess that minimizes the largest possible remaining answer group. |
 | `BinarySplit` | Scores guesses by how effectively their distinct letters divide the remaining answers into similarly sized groups. |

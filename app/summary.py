@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 from tqdm import tqdm
 
 from core.decision_tree import DecisionTree, FakeTree
-from core.game import MAX_ATTEMPTS
+from core.game import MAX_ATTEMPTS, get_result
 from core.solvers import *
 
 
@@ -39,7 +39,6 @@ def evaluate_solver(agent: Handler, tree: DecisionTree | FakeTree) -> Distributi
 
         agent.reset()
         progress.set_postfix(avg=f"{total_attempts / (index + 1):.3f}")
-
     return results
 
 
@@ -84,50 +83,67 @@ def print_summary(rows: list[tuple[str, float, float, float]]) -> None:
         print(format_row(row))
 
 
-def plot_boxplot(stats: dict[str, Distribution]) -> None:
-    solver_data = []
-    for solver_name, distribution in stats.items():
-        attempts = [
-            attempt
-            for attempt, count in distribution.items()
-            for _ in range(count)
-        ]
-        if not attempts:
-            raise ValueError(f"Solver {solver_name} has no game results to plot.")
-        mean = sum(attempts) / len(attempts)
-        solver_data.append((solver_name, attempts, mean))
+def plot_comparison(stats: dict[str, Distribution]) -> None:
+    all_attempts = list(range(1, MAX_ATTEMPTS + 2))
 
-    solver_data.sort(key=lambda item: item[2])
-    solvers = [solver_name for solver_name, _, _ in solver_data]
-    data = [attempts for _, attempts, _ in solver_data]
+    # 1. Process data and compute mean attempts per solver
+    processed_data = []
+    for solver, dist in stats.items():
+        total_games = sum(dist.values())
+        if total_games == 0:
+            continue
 
-    _, ax = plt.subplots(figsize=(10, max(5, len(solvers) * 0.6)))
-    boxplot = ax.boxplot(
-        data,
-        vert=False,
-        labels=solvers,
-        showmeans=True,
-        meanline=True,
-        medianprops={"visible": False},
-    )
-    ax.invert_yaxis()
+        pcts = [dist.get(att, 0) / total_games * 100 for att in all_attempts]
+        mean_val = sum(att * count for att, count in dist.items()) / total_games
+        processed_data.append((solver, pcts, mean_val))
 
-    max_attempts_line = ax.axvline(x=MAX_ATTEMPTS, label=f"Max Limit ({MAX_ATTEMPTS})")
-    mean_line = boxplot["means"][0]
-    mean_line.set_label("Mean")
-    outlier = next(
-        (flier for flier in boxplot["fliers"] if len(flier.get_xdata())),
-        boxplot["fliers"][0],
-    )
-    outlier.set_label("Outlier")
+    # Sort solvers ascending by mean (best performer at the top)
+    processed_data.sort(key=lambda item: item[2])
 
-    ax.set_title("Distribution of Guesses by Solver")
+    n_rows = len(processed_data)
+    n_cols = len(all_attempts)
+
+    matrix = [row[1] for row in processed_data]
+    y_labels = [f"{row[0]}\nμ={row[2]:.4f}" for row in processed_data]
+    x_labels = [
+        str(att) if att <= MAX_ATTEMPTS else f">{MAX_ATTEMPTS}"
+        for att in all_attempts
+    ]
+
+    # 2. Render heatmap using ax.imshow
+    fig, ax = plt.subplots(figsize=(9, max(4, n_rows * 0.6)))
+    cmap = plt.cm.Blues
+    im = ax.imshow(matrix, cmap=cmap, aspect="auto", vmin=0, vmax=100)
+
+    # Configure axes and ticks
+    ax.set_xticks(range(n_cols))
+    ax.set_xticklabels(x_labels)
+    ax.set_yticks(range(n_rows))
+    ax.set_yticklabels(y_labels)
+
+    # 3. Add text annotations inside each cell
+    for r in range(n_rows):
+        for c in range(n_cols):
+            val = matrix[r][c]
+            # Use white text for darker backgrounds, dark text for lighter
+            text_color = "white" if val > 50 else "black"
+            ax.text(
+                c,
+                r,
+                f"{val:.2f}%",
+                ha="center",
+                va="center",
+                color=text_color,
+                fontsize=9,
+            )
+
+    # Add colorbar and labels
+    cbar = fig.colorbar(im, ax=ax)
+    cbar.set_label("Percentage of Games (%)")
+
+    ax.set_title("Distribution of Guesses by Solver (%)")
     ax.set_xlabel("Number of Guesses")
-    ax.set_ylabel("Solver")
-    ax.legend(
-        [mean_line, max_attempts_line, outlier],
-        ["Mean", f"Max Limit ({MAX_ATTEMPTS})", "Outlier"],
-    )
+    ax.set_ylabel("Solver (Ranked by Mean)")
 
     plt.tight_layout()
     plt.show()
@@ -136,7 +152,8 @@ def plot_boxplot(stats: dict[str, Distribution]) -> None:
 def summary(
     solvers: Iterable[SolverType],
     no_tree_solvers: set[str],
-    save: bool = True,
+    load: bool = False,
+    save: bool = False,
 ) -> None:
     stats: dict[str, Distribution] = {}
     rows = []
@@ -149,28 +166,29 @@ def summary(
             if solver_name in no_tree_solvers
             else DecisionTree(solver_name)
         )
+        if load:
+            tree.load()
+
         results = evaluate_solver(agent, tree)
         stats[solver_name] = results
         metrics = calculate_metrics(results)
         rows.append((solver_name, *metrics))
-        if save and isinstance(tree, DecisionTree):
+        
+        if save:
             tree.save(mean_guess=metrics[1])
-            print(f"{tree.file_path} saved")
 
     print_summary(rows)
-    plot_boxplot(stats)
+    plot_comparison(stats)
 
 
 if __name__ == "__main__":
     solvers = [
-        FixedIndex,
-        BinarySplit,
-        NaiveMinimax,
-        Minimax,
-        NaiveEntropy,
-        Entropy,
-        BiasedEntropy,
-        LookaheadEntropy,
+        # FixedIndex,
+        # BinarySplit,
+        # Minimax,
+        # Entropy,
+        # LookaheadEntropy,
+        EntropyAlphaBeta,
     ]
     no_tree_solvers = {"FixedIndex"}
-    summary(solvers, no_tree_solvers)
+    summary(solvers, no_tree_solvers, load=False, save=True)

@@ -5,13 +5,13 @@ from core.game import WIN_RESULT
 
 
 class FakeTree:
-    def __init__(self):
-        self.is_dirty = False
-    def save(self):
+    def load(self):
+        pass
+    def save(self, mean_guess):
         pass
     def reset(self):
         pass
-    def get_or_create_guess(self, make_guess_func, result) -> str:
+    def get_or_create_guess(self, make_guess_func, _) -> str:
         return make_guess_func()
 
 class DecisionTree:
@@ -26,7 +26,6 @@ class DecisionTree:
         }
     ]
     """
-
     def __init__(self, solver_name: str, save_dir: str = "./trees"):
         self.solver_name = solver_name
         self.save_dir = Path(save_dir)
@@ -35,15 +34,15 @@ class DecisionTree:
             self.file_path = str(max(versioned_files, key=lambda path: path.stat().st_mtime))
         else:
             self.file_path = str(self.save_dir / f"{solver_name}.json")
-        self.tree = self._load()
+        self.tree: list = []
         self.current_node: list = []
-        self.is_dirty = False
 
-    def _load(self) -> list:
+    def load(self) -> list:
         if not Path(self.file_path).exists():
-            return []
+            self.tree = []
+            return
         with open(self.file_path, "r") as f:
-            return json.load(f)
+            self.tree = json.load(f)
 
     def save(self, mean_guess: float | None = None):
         if mean_guess is not None:
@@ -86,7 +85,6 @@ class DecisionTree:
             if not self.tree:
                 guess = make_guess_func()
                 self.tree = [guess, {}]
-                self.is_dirty = True
             self.current_node = self.tree
 
         if result is None or result == WIN_RESULT:
@@ -97,7 +95,6 @@ class DecisionTree:
         if res_key not in children:
             guess = make_guess_func()
             children[res_key] = [guess, {}]
-            self.is_dirty = True
 
         self.current_node = children[res_key]
         return self.current_node[0]
