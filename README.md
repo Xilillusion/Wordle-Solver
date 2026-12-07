@@ -1,110 +1,128 @@
 # Wordle Solver
 
-A Wordle assistant with a static browser interface, a Python Tkinter interface, an interactive command-line game, and several algorithms for choosing guesses. The website uses only the precomputed JSON decision trees; the Python solver can calculate guesses and save new branches.
+A Python Wordle assistant that compares several guess-selection strategies, including entropy, two-step entropy lookahead, minimax, letter-based binary splitting, and a simple fixed-index baseline.
 
-## Requirements
+The project includes:
+
+- a Tkinter desktop assistant for use alongside the official Wordle game;
+- an interactive command-line solver;
+- a local command-line Wordle game;
+- a benchmark that evaluates every solver against all 2,309 possible answers;
+- reusable JSON decision trees for cached guess paths.
+
+## Setup
+
+Requirements:
 
 - Python 3.12 or later
-- Tkinter, typically included with Python
-- `matplotlib` and `tqdm` only for running the solver comparison
+- Tkinter (normally included with standard Python distributions)
 
-No third-party packages are required for the GUI, command-line game, or interactive solver.
-
-Run the commands below from the repository root so the application can find the word lists and decision-tree files.
-
-## Run the app
-
-### Website
-
-
-
-Select a decision tree and click **Start game**. For each guess, click each tile to cycle through gray, yellow, and green, then submit the feedback.
-
-### Desktop GUI
-
-Launch the GUI:
+Install the project and its dependencies from the repository root:
 
 ```powershell
-py -m app.wordle_solver
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
 ```
 
-Choose a solver and select **Start Game**. Enter its guess in Wordle, then click each letter tile until its color matches the feedback:
+If you use `uv`, the equivalent setup command is `uv sync`; prefix the Python commands below with `uv run`.
 
-- Green: correct letter in the correct position
-- Yellow: correct letter in the wrong position
-- Gray: letter is not in the answer
+## Use the desktop assistant
 
-Tiles cycle green → yellow → gray. Select **Submit Feedback** to get the next guess. The **Pre-Trained Solver** option uses the matching JSON decision tree in `trees\` when available; missing branches are calculated and saved as you play. Turn it off to calculate guesses directly. The `Fixed` solver does not use a decision tree.
+```powershell
+python -m app.wordle_solver
+```
+
+1. Select a solver.
+2. Select **Start Game**.
+3. Enter the suggested word in Wordle.
+4. Click each letter tile until its color matches the Wordle feedback.
+5. Select **Submit Feedback**.
+
+The tile order is gray, yellow, then green:
+
+- gray: the letter does not contribute to the answer;
+- yellow: the letter is present in another position;
+- green: the letter is correct and in the right position.
+
+The **Pre-Trained Solver** option uses the project's decision-tree wrapper. Uncheck it to run the selected solver directly.
 
 ## Command-line tools
 
-Play a local Wordle game with a randomly selected answer:
+Run a local Wordle game with a randomly selected answer:
 
 ```powershell
-py -m core.game
+python -m game
 ```
 
-Try a solver interactively by entering the feedback for each guess as five digits (`0` = gray, `1` = yellow, `2` = green):
+Run the interactive solver. Enter feedback as five digits, using `0` for gray, `1` for yellow, and `2` for green:
 
 ```powershell
-py -m core.solvers
+python -m solvers
 ```
 
-The solver comparison evaluates the configured solvers against the answer list, prints summary statistics, and creates `wordle_solver_comparison.png`:
+## Solver comparison
+
+Run the full benchmark:
 
 ```powershell
-py -m app.summary
+python -m app.summary
 ```
 
-The comparison uses `matplotlib` and `tqdm`. Install them if needed:
+The benchmark evaluates each solver against all possible answers from `dict/answers.txt`. It writes:
 
-```powershell
-py -m pip install matplotlib tqdm
-```
+- `results/summary.csv`: failure rate and mean guesses;
+- `results/solver_comparison.png`: guess-count distribution;
+- versioned JSON decision trees under `trees/` when saving is enabled.
 
-## Solvers
+A game is counted as a failure when it takes more than six guesses.
+
+### Current results
+
+The checked-in benchmark covers 2,309 answers and uses all 12,972 allowed guesses.
+
+| Rank | Solver | Failure rate | Average guesses | Average on solved games |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | LookaheadEntropy | 0.000% | 3.4283 | 3.4283 |
+| 2 | Entropy | 0.000% | 3.4322 | 3.4322 |
+| 3 | Minimax | 0.000% | 3.5219 | 3.5219 |
+| 4 | BinarySplit | 0.000% | 3.6081 | 3.6081 |
+| 5 | FixedIndex | 1.386% | 3.8302 | 3.7826 |
+
+LookaheadEntropy achieved the lowest mean at **3.4283 guesses per game**, narrowly ahead of Entropy. Both entropy solvers solved every tested answer within six guesses. The FixedIndex baseline had the highest average and was the only solver with failures.
+
+![Guess-count distribution for each solver](results/solver_comparison.png)
+
+The distributions show that LookaheadEntropy and Entropy solve roughly 93% of games in three or four guesses. BinarySplit is more variable, while FixedIndex is the only solver with a visible tail beyond the normal six-guess limit.
+
+## Strategies
 
 | Solver | Strategy |
 | --- | --- |
-| `Entropy` | Chooses guesses with high expected information gain (entropy), considering all allowed guesses until only a few answers remain. |
-| `LookaheadEntropy` | Uses a two-step lookahead for smaller candidate sets and one-step entropy scoring for larger sets. |
-| `EntropyAlphaBeta` | Uses alpha-beta branch-and-bound to minimize expected total guesses. |
-| `Minimax` | Chooses a guess that minimizes the largest possible remaining answer group, considering only answers when few candidates remain. |
-| `NaiveMinimax` | Chooses the allowed guess that minimizes the largest possible remaining answer group. |
-| `BinarySplit` | Scores guesses by how effectively their distinct letters divide the remaining answers into similarly sized groups. |
-| `PositionalFreq` | Scores guesses by the positional frequency of letters among remaining answers, prioritizing unresolved positions. |
-| `FixedIndex` | Selects an answer at a fixed position in the remaining list. |
+| `LookaheadEntropy` | Starts with SALET, uses entropy search for large candidate sets, then evaluates a beam-searched two-step plan for smaller sets. |
+| `Entropy` | Chooses the allowed guess with the highest expected information gain, with a small tie-break favoring possible answers. |
+| `Minimax` | Minimizes the size of the largest feedback group, favoring a remaining answer when worst cases tie. |
+| `BinarySplit` | Scores words by how well their distinct letters split the remaining answers into similarly sized groups. |
+| `FixedIndex` | Selects an answer by a fixed position in the remaining candidate list as a simple baseline. |
 
-Solvers filter the possible answers after each piece of feedback. Solvers that consider all allowed words as guesses can use words outside the remaining answer candidates; `Entropy` and `Minimax` switch to remaining answers when only a few candidates remain.
+All solvers maintain the remaining candidate answers after every result. The implementation precomputes feedback for every allowed guess and possible answer in a shared NumPy lookup matrix, then filters candidates by a single indexed comparison.
 
-## Performance analysis
+## Word lists
 
-The chart shows the distribution of guesses per game for each solver. Games requiring more than six guesses are counted as failures.
+- `dict/allowed.txt`: valid guesses
+- `dict/answers.txt`: possible benchmark answers
 
-![Distribution of guesses per solver](Figure_1.png)
-
-| Solver | Fail Rate | Avg Guesses | Avg Guesses (Solved Games) |
-| --- | ---: | ---: | ---: |
-| FixedIndex | 1.65% | 3.9796 | 3.9238 |
-| BinarySplit | 0.00% | 3.7142 | 3.7142 |
-| Minimax | 0.00% | 3.5738 | 3.5738 |
-| Entropy | 0.00% | 3.4643 | 3.4643 |
-| LookaheadEntropy | 0.00% | 3.4604 | 3.4604 |
-
-LookaheadEntropy had the lowest average at 3.4604 guesses, with no failures; BiasedEntropy and Entropy were close behind at 3.4638 and 3.4643. FixedIndex had the highest average and failure rate among the compared solvers.
+The lists are local files and are not updated automatically. See `dict/README.md` for their source.
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `app\wordle_solver.py` | Tkinter Wordle assistant |
-| `app\summary.py` | Solver evaluation and comparison chart |
-| `web\` | Static, browser-based assistant that traverses saved decision trees |
-| `core\game.py` | Word lists, feedback encoding, and command-line game |
-| `core\solvers.py` | Solver algorithms and interactive solver |
-| `core\decision_tree.py` | JSON decision-tree loading, traversal, and saving |
-| `dict\allowed.txt` | Allowed guess words |
-| `dict\answers.txt` | Possible answer words |
-| `trees\` | Saved decision trees, named by solver and mean guesses |
-
-The word lists are stored locally and are not updated automatically. Their source is documented in [`dict/README.md`](dict/README.md). Decision trees are local JSON data, named with the solver and its mean guesses, and may grow as new feedback paths are explored.
+| `app/wordle_solver.py` | Tkinter Wordle assistant |
+| `app/summary.py` | Solver benchmark, CSV output, and comparison plot |
+| `src/game.py` | Word-list loading, feedback encoding, and local game |
+| `src/solvers.py` | Solver implementations and interactive CLI |
+| `src/decision_tree.py` | JSON decision-tree loading, traversal, and saving |
+| `dict/` | Allowed words and possible answers |
+| `results/` | Checked-in benchmark CSV and graph |
+| `trees/` | Generated decision trees, named by solver and mean guesses |
