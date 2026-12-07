@@ -1,0 +1,6 @@
+Solver,Fail Rate,Avg Guesses,Avg Guesses (Solved Games)
+LookaheadEntropy,0.000%,3.4283,3.4283
+Entropy,0.000%,3.4322,3.4322
+Minimax,0.000%,3.5219,3.5219
+BinarySplit,0.000%,3.6081,3.6081
+FixedIndex,1.386%,3.8302,3.7826

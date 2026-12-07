@@ -1,6 +1,6 @@
 import numpy as np
 
-from core.game import (
+from game import (
     ALLOWED, 
     ANSWERS, 
     WIN_RESULT,
@@ -267,132 +267,6 @@ class LookaheadEntropy(Entropy):
 
         return ALLOWED[best_candidate_idx]
 
-class EntropyAlphaBeta(Entropy):
-    """
-    Exact / bounded branch-and-bound solver optimizing expected guess cost.
-    Uses Shannon entropy as the move-ordering heuristic to maximize alpha-beta pruning.
-    """
-    def __init__(self, opening: str = "SALET"):
-        super().__init__(opening)
-        # Transposition table: maps tuple(sorted_answer_indices) -> (best_guess_idx, min_total_cost)
-        self.tt: dict[tuple, tuple[int, int]] = {}
-
-    def reset(self) -> None:
-        super().reset()
-        self.tt.clear()
-
-    def _step(self) -> str:
-        # Pre-calculated base cases
-        best_guess_idx, _ = self._negamax(tuple(self.answer_indices), depth=1, beta=float("inf"))
-        return ALLOWED[best_guess_idx]
-
-    def _compute_entropy_order(self, cand_indices: np.ndarray, ans_indices: np.ndarray) -> np.ndarray:
-        cand_count = len(ans_indices)
-        sub_matrix = LOOKUP_MATRIX[cand_indices[:, None], ans_indices[None, :]]
-
-        total = len(cand_indices)
-        offsets = (np.arange(total, dtype=np.int32)[:, None] * (WIN_RESULT + 1)) + sub_matrix
-        counts = np.bincount(
-            offsets.ravel(), minlength=total * (WIN_RESULT + 1)
-        ).reshape(total, (WIN_RESULT + 1))
-
-        # Precompute -p * log2(p)
-        p_table = np.zeros(cand_count + 1, dtype=np.float32)
-        c = np.arange(1, cand_count + 1, dtype=np.float32)
-        p = c / cand_count
-        p_table[1:] = -p * np.log2(p)
-
-        entropies = np.sum(p_table[counts], axis=1)
-
-        # Bonus for candidates currently in the remaining answer set
-        active_answers = set(ANS_TO_ALLOWED_IDX[ans_indices])
-        is_ans = np.fromiter((idx in active_answers for idx in cand_indices), dtype=np.float32, count=total)
-
-        # Move ordering heuristic: primary = entropy, secondary = is_in_answers
-        heuristic_scores = entropies + is_ans * 1e-4
-        sorted_order = np.argsort(-heuristic_scores)
-        return cand_indices[sorted_order]
-
-    def _negamax(self, ans_tuple: tuple[int, ...], depth: int, beta: float) -> tuple[int, int]:
-        """
-        Negamax/Branch-and-Bound minimization of total guess cost across ans_tuple.
-        Returns: (best_guess_idx, min_total_cost)
-        """
-        n = len(ans_tuple)
-        if n == 1:
-            return int(ANS_TO_ALLOWED_IDX[ans_tuple[0]]), 1
-        if n == 2:
-            # First guess costs 1 (hit) + 2 (miss) = 3 total guesses
-            return int(ANS_TO_ALLOWED_IDX[ans_tuple[0]]), 3
-
-        if ans_tuple in self.tt:
-            return self.tt[ans_tuple]
-
-        ans_arr = np.array(ans_tuple, dtype=np.uint16)
-
-        # Candidate pool: Answers-only when small to prune search tree drastically
-        if n <= 3:
-            candidates = ANS_TO_ALLOWED_IDX[ans_arr]
-        else:
-            candidates = ALLOWED_IDX
-
-        # 1. Heuristic Move Ordering via Shannon Entropy
-        ordered_candidates = self._compute_entropy_order(candidates, ans_arr)
-        best_guess = int(ordered_candidates[0])
-        best_cost = float("inf")
-
-        # 2. Negamax / Alpha-Beta Branch Search
-        for g_idx in ordered_candidates:
-            patterns = LOOKUP_MATRIX[g_idx, ans_arr]
-            counts = np.bincount(patterns, minlength=WIN_RESULT + 1)
-            active_pats = np.nonzero(counts)[0]
-
-            # Lower bound: each candidate takes at least 1 guess + non-win outcomes take at least 1 more
-            current_cost = n + (n - counts[WIN_RESULT])
-
-            # Immediate cutoff if theoretical lower bound already violates beta
-            if current_cost >= beta or current_cost >= best_cost:
-                continue
-
-            pruned = False
-            for pat in active_pats:
-                if pat == WIN_RESULT:
-                    continue
-
-                sub_answers = ans_arr[patterns == pat]
-                sub_len = len(sub_answers)
-
-                if sub_len == 1:
-                    # 1 step from here
-                    sub_cost = 1
-                elif sub_len == 2:
-                    # 3 steps from here
-                    sub_cost = 3
-                else:
-                    # Remaining branch budget
-                    sub_beta = min(beta, best_cost) - (current_cost - (2 * sub_len))
-                    if sub_beta <= 0:
-                        pruned = True
-                        break
-
-                    _, sub_branch_cost = self._negamax(tuple(sub_answers), depth + 1, sub_beta)
-                    sub_cost = sub_branch_cost
-
-                # Add extra cost beyond the 1 guess already accounted for in `current_cost`
-                current_cost += (sub_cost - sub_len)
-
-                if current_cost >= best_cost or current_cost >= beta:
-                    pruned = True
-                    break
-
-            if not pruned and current_cost < best_cost:
-                best_cost = current_cost
-                best_guess = int(g_idx)
-
-        if best_cost < beta:
-            self.tt[ans_tuple] = (best_guess, int(best_cost))
-            return best_guess, int(best_cost)
-        return best_guess, float("inf")
 
 class Minimax(Handler):
     def _step(self) -> str:
@@ -478,8 +352,16 @@ class FixedIndex(Handler):
         return ANSWERS[idx]
 
 
+SOLVERS = [
+    LookaheadEntropy,
+    Entropy,
+    Minimax,
+    BinarySplit,
+    FixedIndex,
+]
+
 if __name__ == "__main__":
-    from core.game import WORD_LENGTH, encode
+    from game import WORD_LENGTH, encode
 
     Solver = LookaheadEntropy
     agent = Solver()

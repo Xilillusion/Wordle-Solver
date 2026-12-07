@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from core.game import WIN_RESULT
+from game import WIN_RESULT
 
 
 class FakeTree:

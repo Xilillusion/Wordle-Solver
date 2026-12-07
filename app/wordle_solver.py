@@ -1,31 +1,10 @@
 import tkinter as tk
 
-from core.decision_tree import DecisionTree
-from core.game import MAX_ATTEMPTS, WORD_LENGTH, WIN_RESULT, encode
-from core.solvers import (
-    BiasedEntropy,
-    BinarySplit,
-    Entropy,
-    FixedIndex,
-    LookaheadEntropy,
-    Minimax,
-    NaiveEntropy,
-    NaiveMinimax,
-    PositionalFreq,
-)
+from decision_tree import DecisionTree
+from game import MAX_ATTEMPTS, WORD_LENGTH, WIN_RESULT, encode
+from solvers import SOLVERS
 
 # --- Constants ---
-SOLVERS = [
-    LookaheadEntropy,
-    BiasedEntropy,
-    Entropy,
-    NaiveEntropy,
-    Minimax,
-    NaiveMinimax,
-    BinarySplit,
-    PositionalFreq,
-    FixedIndex,
-]
 SOLVER_MAP = {s.__name__: s for s in SOLVERS}
 SOLVER_NAMES = list(SOLVER_MAP.keys())
 

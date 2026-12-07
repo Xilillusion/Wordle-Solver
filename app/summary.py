@@ -1,15 +1,14 @@
 from collections import Counter
-from typing import Iterable
+import csv
+import os
 
 import matplotlib.pyplot as plt
 from tqdm import tqdm
 
-from core.decision_tree import DecisionTree, FakeTree
-from core.game import MAX_ATTEMPTS, get_result
-from core.solvers import *
+from decision_tree import DecisionTree, FakeTree
+from game import MAX_ATTEMPTS, get_result
+from solvers import SOLVERS, Handler, ANSWERS, WIN_RESULT
 
-
-SolverType = type[Handler]
 Distribution = Counter[int]
 
 
@@ -61,29 +60,24 @@ def calculate_metrics(results: Distribution) -> tuple[float, float, float]:
     )
 
 
-def print_summary(rows: list[tuple[str, float, float, float]]) -> None:
+def table(rows: list[tuple[str, float, float, float]], save: str = "summary.csv") -> None:
     headers = ("Solver", "Fail Rate", "Avg Guesses", "Avg Guesses (Solved Games)")
     rows.sort(key=lambda x: x[2])
     formatted_rows = [
-        (name, f"{fail_rate:.2f}%", f"{average:.4f}", f"{solved_average:.4f}")
+        (name, f"{fail_rate:.3f}%", f"{average:.4f}", f"{solved_average:.4f}")
         for name, fail_rate, average, solved_average in rows
     ]
-    widths = [
-        max(len(header), *(len(row[index]) for row in formatted_rows))
-        for index, header in enumerate(headers)
-    ]
 
-    def format_row(row: tuple[str, ...]) -> str:
-        return "  ".join(value.ljust(width) for value, width in zip(row, widths))
-
-    print()
-    print(format_row(headers))
-    print("  ".join("-" * width for width in widths))
-    for row in formatted_rows:
-        print(format_row(row))
+    # Save summary to CSV
+    os.makedirs("results", exist_ok=True)
+    with open(f"results/{save}", "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(headers)
+        for row in formatted_rows:
+            writer.writerow(row)
 
 
-def plot_comparison(stats: dict[str, Distribution]) -> None:
+def plot(stats: dict[str, Distribution], save: str = "solver_comparison.png") -> None:
     all_attempts = list(range(1, MAX_ATTEMPTS + 2))
 
     # 1. Process data and compute mean attempts per solver
@@ -113,7 +107,7 @@ def plot_comparison(stats: dict[str, Distribution]) -> None:
     # 2. Render heatmap using ax.imshow
     fig, ax = plt.subplots(figsize=(9, max(4, n_rows * 0.6)))
     cmap = plt.cm.Blues
-    im = ax.imshow(matrix, cmap=cmap, aspect="auto", vmin=0, vmax=100)
+    im = ax.imshow(matrix, cmap=cmap, aspect="auto", vmin=0, vmax=60)
 
     # Configure axes and ticks
     ax.set_xticks(range(n_cols))
@@ -130,7 +124,7 @@ def plot_comparison(stats: dict[str, Distribution]) -> None:
             ax.text(
                 c,
                 r,
-                f"{val:.2f}%",
+                f"{val:.3f}%",
                 ha="center",
                 va="center",
                 color=text_color,
@@ -146,24 +140,27 @@ def plot_comparison(stats: dict[str, Distribution]) -> None:
     ax.set_ylabel("Solver (Ranked by Mean)")
 
     plt.tight_layout()
-    plt.show()
+
+    # Save the plot in results/
+    if save:
+        os.makedirs("results", exist_ok=True)
+        fig.savefig(f"results/{save}")
 
 
-def summary(
-    solvers: Iterable[SolverType],
-    no_tree_solvers: set[str],
+def main(
+    no_tree: set[str],
     load: bool = False,
     save: bool = False,
 ) -> None:
     stats: dict[str, Distribution] = {}
     rows = []
 
-    for solver in solvers:
+    for solver in SOLVERS:
         agent = solver()
         solver_name = str(agent)
         tree = (
             FakeTree()
-            if solver_name in no_tree_solvers
+            if solver_name in no_tree
             else DecisionTree(solver_name)
         )
         if load:
@@ -177,18 +174,9 @@ def summary(
         if save:
             tree.save(mean_guess=metrics[1])
 
-    print_summary(rows)
-    plot_comparison(stats)
+    table(rows, save="summary.csv")
+    plot(stats, save="solver_comparison.png")
 
 
 if __name__ == "__main__":
-    solvers = [
-        # FixedIndex,
-        # BinarySplit,
-        # Minimax,
-        # Entropy,
-        # LookaheadEntropy,
-        EntropyAlphaBeta,
-    ]
-    no_tree_solvers = {"FixedIndex"}
-    summary(solvers, no_tree_solvers, load=False, save=True)
+    main(no_tree={"FixedIndex"}, load=False, save=True)
