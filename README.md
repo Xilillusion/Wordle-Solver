@@ -16,15 +16,7 @@ Run the commands below from the repository root so the application can find the 
 
 ### Website
 
-The static website in `web\` runs in a browser and uses only the precomputed JSON decision trees in `trees\`. It does not run Python, access the word lists, or calculate new guesses. If a feedback path is missing from the selected tree, the website reports that no saved branch is available.
 
-From the repository root, start a local web server:
-
-```powershell
-py -m http.server 8000
-```
-
-Then open <http://localhost:8000/web/>. The server is needed because browsers do not allow the website to fetch its JSON tree files when `index.html` is opened directly from disk. The same `web\` folder can be hosted on a static web host alongside `trees\`.
 
 Select a decision tree and click **Start game**. For each guess, click each tile to cycle through gray, yellow, and green, then submit the feedback.
 
@@ -89,18 +81,14 @@ Solvers filter the possible answers after each piece of feedback. Solvers that c
 
 The chart shows the distribution of guesses per game for each solver. Games requiring more than six guesses are counted as failures.
 
-![Distribution of guesses per solver](wordle_solver_comparison.png)
+![Distribution of guesses per solver](Figure_1.png)
 
 | Solver | Fail Rate | Avg Guesses | Avg Guesses (Solved Games) |
 | --- | ---: | ---: | ---: |
 | FixedIndex | 1.65% | 3.9796 | 3.9238 |
-| PositionalFreq | 1.04% | 3.7202 | 3.6818 |
 | BinarySplit | 0.00% | 3.7142 | 3.7142 |
-| NaiveMinimax | 0.00% | 3.6769 | 3.6769 |
 | Minimax | 0.00% | 3.5738 | 3.5738 |
-| NaiveEntropy | 0.00% | 3.5275 | 3.5275 |
 | Entropy | 0.00% | 3.4643 | 3.4643 |
-| BiasedEntropy | 0.00% | 3.4638 | 3.4638 |
 | LookaheadEntropy | 0.00% | 3.4604 | 3.4604 |
 
 LookaheadEntropy had the lowest average at 3.4604 guesses, with no failures; BiasedEntropy and Entropy were close behind at 3.4638 and 3.4643. FixedIndex had the highest average and failure rate among the compared solvers.
