@@ -17,15 +17,13 @@ Requirements:
 - Python 3.12 or later
 - Tkinter (normally included with standard Python distributions)
 
-Install the project and its dependencies from the repository root:
+Install the project and its dependencies:
 
 ```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e .
+uv sync
 ```
 
-If you use `uv`, the equivalent setup command is `uv sync`; prefix the Python commands below with `uv run`.
+Prefix the Python commands below with `uv run`.
 
 ## Use the desktop assistant
 
@@ -46,6 +44,23 @@ The tile order is gray, yellow, then green:
 - green: the letter is correct and in the right position.
 
 The **Pre-Trained Solver** option uses the project's decision-tree wrapper. Uncheck it to run the selected solver directly.
+
+### Build a Windows executable
+
+From the repository root, with the virtual environment activated:
+
+```powershell
+python -m pip install pyinstaller
+python -m PyInstaller --noconfirm --onedir -w --name WordleSolver --paths src app\wordle_solver.py
+Copy-Item -Recurse -Force dict dist\WordleSolver\dict
+Copy-Item -Recurse -Force trees dist\WordleSolver\trees
+```
+
+Run `dist\WordleSolver\WordleSolver.exe`. Keep the entire `WordleSolver`
+folder together, including `dict` and `trees`. The app writes saved trees to
+that folder, so place it somewhere you can write to. Back up any saved trees
+before rebuilding: `--noconfirm` replaces the existing output folder. The `-w`
+option hides the console window.
 
 ## Command-line tools
 

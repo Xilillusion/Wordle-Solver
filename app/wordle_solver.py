@@ -1,4 +1,10 @@
+import os
+from pathlib import Path
+import sys
 import tkinter as tk
+
+if getattr(sys, "frozen", False):
+    os.chdir(Path(sys.executable).parent)
 
 from decision_tree import DecisionTree
 from game import MAX_ATTEMPTS, WORD_LENGTH, WIN_RESULT, encode
